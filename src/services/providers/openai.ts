@@ -50,14 +50,25 @@ export class OpenAIProvider implements LLMProvider {
       max_tokens: 32768,
       messages: openAIMessages as any,
       stream: true,
+      stream_options: {
+        include_usage: true,
+      },
     });
 
     let text = "";
     let finishReason: string | undefined;
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let totalTokens = 0;
 
     for await (const chunk of stream) {
       const delta = chunk.choices[0]?.delta?.content;
       const chunkFinishReason = chunk.choices[0]?.finish_reason;
+      if (chunk.usage) {
+        inputTokens = chunk.usage.prompt_tokens ?? inputTokens;
+        outputTokens = chunk.usage.completion_tokens ?? outputTokens;
+        totalTokens = chunk.usage.total_tokens ?? totalTokens;
+      }
 
       if (delta) {
         text += delta;
@@ -73,6 +84,9 @@ export class OpenAIProvider implements LLMProvider {
     console.log("[OpenAI] Stream complete in", elapsed, "ms");
     console.log("[OpenAI] Response size:", text.length, "chars");
     console.log("[OpenAI] Finish reason:", finishReason);
+    console.log("[OpenAI] Input tokens:", inputTokens);
+    console.log("[OpenAI] Output tokens:", outputTokens);
+    console.log("[OpenAI] Total tokens:", totalTokens);
 
     if (!text) {
       console.error("[OpenAI] Empty response stream");
@@ -83,6 +97,9 @@ export class OpenAIProvider implements LLMProvider {
       files: this.parseResponse(text),
       rawOutput: text,
       finishReason: finishReason ?? undefined,
+      inputTokens,
+      outputTokens,
+      totalTokens,
     };
   }
 

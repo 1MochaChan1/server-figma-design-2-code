@@ -53,17 +53,17 @@ interface CompileJob {
         count: number;
         warnings: string[];
         elapsedMs: number;
+        inputTokens: number;
+        outputTokens: number;
+        totalTokens: number;
       }
     | { success: false; error: string; message?: string };
 }
 
 const jobs = new Map<string, CompileJob>();
 
-function createJob(
-  params: z.infer<typeof compileRequestSchema>,
-): CompileJob {
-  const id =
-    Math.random().toString(36).slice(2) + Date.now().toString(36);
+function createJob(params: z.infer<typeof compileRequestSchema>): CompileJob {
+  const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
   const job: CompileJob = {
     id,
     createdAt: Date.now(),
@@ -135,7 +135,11 @@ compileRouter.post("/start", async (req: Request, res: Response) => {
     runCompileJob(job).catch((err) => {
       console.error("[d2c-bridge] Job failed:", err);
       job.status = "error";
-      job.result = { success: false, error: "Job failed", message: err.message };
+      job.result = {
+        success: false,
+        error: "Job failed",
+        message: err.message,
+      };
       emitEvent(job, "error", {
         error: "Internal server error",
         message: err instanceof Error ? err.message : "Unknown error",
@@ -357,6 +361,9 @@ async function runCompileJob(job: CompileJob) {
   let accumulatedFiles: GeneratedFile[] = [];
   let lastError: Error | undefined;
   let totalChars = 0;
+  let totalInputTokens = 0;
+  let totalOutputTokens = 0;
+  let totalTokens = 0;
 
   emit("status", { message: "Generating code..." });
 
@@ -370,6 +377,9 @@ async function runCompileJob(job: CompileJob) {
       let turnChars = 0;
       let chunkCount = 0;
       let firstChunkReceived = false;
+      let turnInputTokens = 0;
+      let turnOutputTokens = 0;
+      let turnTokens = 0;
       const result = await provider.generateCode(messages, (chunk) => {
         chunkCount++;
         if (!firstChunkReceived) {
@@ -381,11 +391,24 @@ async function runCompileJob(job: CompileJob) {
         }
         turnChars += chunk.length;
         totalChars += chunk.length;
-        emit("token", { chars: totalChars, turnChars, turn: turn + 1 });
+
+        emit("token", {
+          chars: totalChars,
+          turnChars,
+          turn: turn + 1,
+        });
       });
 
+      // Token counts are only available once the stream completes
+      turnInputTokens = result.inputTokens ?? 0;
+      turnOutputTokens = result.outputTokens ?? 0;
+      turnTokens = result.totalTokens ?? 0;
+      totalInputTokens += turnInputTokens;
+      totalOutputTokens += turnOutputTokens;
+      totalTokens += turnTokens;
+
       console.log(
-        `[d2c-bridge] Turn ${turn + 1} stream complete: ${chunkCount} chunks, ${turnChars} chars`,
+        `[d2c-bridge] Turn ${turn + 1} stream complete: ${chunkCount} chunks, ${turnChars} chars, ${turnTokens} tokens`,
       );
 
       // Add assistant response to conversation history
@@ -395,10 +418,7 @@ async function runCompileJob(job: CompileJob) {
       accumulatedFiles = mergeFiles(accumulatedFiles, result.files);
 
       // Post-generation validation
-      const missingFiles = findMissingImports(
-        accumulatedFiles,
-        clientRepoPath,
-      );
+      const missingFiles = findMissingImports(accumulatedFiles, clientRepoPath);
       const commentedComponents = findCommentedComponents(accumulatedFiles);
       const truncated = isOutputTruncated(
         result.rawOutput,
@@ -415,6 +435,9 @@ async function runCompileJob(job: CompileJob) {
         truncated,
         missingFiles,
         commentedComponents,
+        inputTokens: turnInputTokens,
+        outputTokens: turnOutputTokens,
+        totalTokens: turnTokens,
       });
 
       if (
@@ -504,6 +527,9 @@ async function runCompileJob(job: CompileJob) {
     count: written.length,
     warnings,
     elapsedMs: elapsed,
+    inputTokens: totalInputTokens,
+    outputTokens: totalOutputTokens,
+    totalTokens,
   };
   job.result = result;
   job.status = "completed";
@@ -555,10 +581,7 @@ function buildUserContent(
  * Detects truncation using both the provider's finish_reason signal and
  * the presence of the closing ===END=== delimiter.
  */
-function isOutputTruncated(
-  rawOutput: string,
-  finishReason?: string,
-): boolean {
+function isOutputTruncated(rawOutput: string, finishReason?: string): boolean {
   if (finishReason === "length") {
     console.log("[d2c-bridge] Provider reported finish_reason=length");
     return true;

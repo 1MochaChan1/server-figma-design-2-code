@@ -21,6 +21,10 @@ export interface GenerateCodeResult {
   files: GeneratedFile[];
   rawOutput: string;
   finishReason?: string;
+  inputTokens?: number;   // NEW
+  outputTokens?: number;  // NEW
+  totalTokens?: number;   // NEW
+
 }
 
 export interface LLMProvider {

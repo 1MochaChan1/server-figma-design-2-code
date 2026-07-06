@@ -80,8 +80,14 @@ export class AnthropicProvider implements LLMProvider {
 
     let text = "";
     let finishReason: string | undefined;
+    let inputTokens = 0;
+    let outputTokens = 0;
 
     for await (const event of stream) {
+      if (event.type === "message_start") {
+        const msg = (event as any).message;
+        inputTokens = msg?.usage?.input_tokens || 0;
+      }
       if (event.type === "content_block_delta") {
         const delta = (event.delta as any).text;
         if (delta) {
@@ -93,21 +99,31 @@ export class AnthropicProvider implements LLMProvider {
         if (stopReason) {
           finishReason = stopReason;
         }
+        const usage = (event as any).usage;
+        outputTokens = usage?.output_tokens || outputTokens;
       } else if ((event as any).stop_reason) {
         // Fallback for some SDK versions
         finishReason = (event as any).stop_reason;
       }
     }
 
+    const totalTokens = inputTokens + outputTokens;
+
     const elapsed = Date.now() - startTime;
     console.log("[Anthropic] Stream complete in", elapsed, "ms");
     console.log("[Anthropic] Response size:", text.length, "chars");
     console.log("[Anthropic] Stop reason:", finishReason);
+    console.log("[Anthropic] Input tokens:", inputTokens);
+    console.log("[Anthropic] Output tokens:", outputTokens);
+    console.log("[Anthropic] Total tokens:", totalTokens);
 
     return {
       files: this.parseResponse(text),
       rawOutput: text,
       finishReason: finishReason ?? undefined,
+      inputTokens,
+      outputTokens,
+      totalTokens,
     };
   }
 
