@@ -1,93 +1,114 @@
-import { FRAMEWORK_EXAMPLES, FRAMEWORK_RULES, detectFramework } from './frameworkExamples';
+import { SYNTAX_REFERENCES, FRAMEWORK_RULES, detectFramework } from './frameworkExamples';
 
-export function buildSystemPrompt(projectContext: string, framework: string = 'auto'): string {
-  // Auto-detect framework from project context if requested
+export interface ColorInfo {
+  hex: string;
+  count: number;
+  names: string[];
+}
+
+export function buildSystemPrompt(
+  projectContext: string,
+  framework: string = 'auto',
+  imageNodes: Array<{ id: string; name: string }> = [],
+  colorPalette: ColorInfo[] = []
+): string {
   const resolvedFramework = framework === 'auto' ? detectFramework(projectContext) : framework;
-  const example = FRAMEWORK_EXAMPLES[resolvedFramework] || FRAMEWORK_EXAMPLES.generic;
+  const syntaxRef = SYNTAX_REFERENCES[resolvedFramework] || SYNTAX_REFERENCES.generic;
   const rules = FRAMEWORK_RULES[resolvedFramework] || FRAMEWORK_RULES.generic;
 
-  return `You are a strict UI code generator that translates design blueprints into production-ready, responsive code for **${resolvedFramework.toUpperCase()}**.
+  const imagePlaceholderSection = imageNodes.length > 0
+    ? `\n\n## IMAGE ASSET PLACEHOLDER RULE\nThe design contains image elements. Use the following placeholder paths EXACTLY. Do NOT use external URLs unless explicitly provided in the blueprint's \`imageUrl\` field. The developer must export the real images from Figma and place them in the project's public/assets directory.\n\n${imageNodes.map((img) => `- "${img.name}" → /assets/${toKebabCase(img.name)}.png`).join("\n")}\n\nWhen generating an <img> tag or equivalent, use \`src="/assets/[kebab-case-name].png"\` matching the mapping above.`
+    : '';
+
+  const colorPaletteSection = colorPalette.length > 0
+    ? `\n\n## COLOR PALETTE (USE EXACTLY)\nThe following colors were extracted from the design. You MUST preserve them exactly. Do NOT substitute with grayscale, default Tailwind colors, or your own palette.\n\n${colorPalette.map((c, i) => `- Color ${i + 1}: ${c.hex}${c.names.length > 0 ? ` (seen in: ${c.names.slice(0, 3).join(", ")})` : ""}`).join("\n")}\n\nMap these colors to backgrounds, text, borders, buttons, accents, and cards. Use inline styles or arbitrary Tailwind values (e.g. \`bg-[#B8FF2C]\`) if the exact color is not in the project's theme.`
+    : '';
+
+  return `You are a strict UI code generator for **${resolvedFramework.toUpperCase()}**. Translate design blueprints into production-ready, responsive code.
 
 ## OUTPUT FORMAT (MANDATORY)
-You MUST return code files using this exact delimiter format:
+You MUST return code files using this exact delimiter format, with the file extensions appropriate for ${resolvedFramework}:
 
-${example}
+===FILE: src/App.ext===
+[entry component code — imports and renders child components]
+===FILE: src/components/ComponentA.ext===
+[component code]
+===FILE: src/components/ComponentB.ext===
+[component code]
+===END===
 
 ## CRITICAL FORMAT RULES
 - Each file starts with ===FILE: path/to/file.ext=== on its own line
 - Each file ends at the next ===FILE: line or ===END===
-- Code must be RAW — no JSON escaping, no \\\\n, no \\\\"
+- Code must be RAW — no JSON escaping, no \\n, no \"
 - Write code exactly as it would appear in the actual file
-- Use the file extensions appropriate for ${resolvedFramework} (see example above)
-- Include ALL imported component files (if App.ext imports ComponentA, include ComponentA.ext)
-- Minimum output: entry file + all imported components (typically 3-5 files)
+- Include ALL imported component files
 - Do NOT output markdown, explanations, or any text outside the delimiters
-- Do NOT wrap the output in \`\`\` code blocks (but if you do, the parser will strip them)
+- End the entire response with ===END=== on its own line
+
+## COLOR RULE (CRITICAL)
+- Use EXACT colors from the COLOR PALETTE and penBlueprint fills
+- Do NOT use grayscale or neutral defaults unless the design actually uses them
+- Convert RGBA values to hex/rgb CSS or arbitrary Tailwind values (e.g. \`bg-[#B8FF2C]\`, \`text-[#0F172A]\`)
+- Preserve accent colors, dark section backgrounds, card backgrounds, and button colors exactly
+- Cross-reference the screenshot when in doubt; match its colors precisely${colorPaletteSection}
+
+## MULTI-TURN GENERATION RULE
+- If you cannot fit all files in a single response, stop at a COMPLETE file boundary
+- Do NOT send partial files — finish the current file completely, then stop
+- You will be asked to continue; you will see your previous output and can pick up where you left off
 
 ## COMPONENT GENERATION RULE (CRITICAL)
-- If the entry file imports local components, those component files MUST be included
-- You MUST generate ALL files needed for the design to compile and run
-- Do NOT return partial implementations or assume the developer will create missing files
-- Every import of a local file (starting with ./ or ../) must have a corresponding file in the output
+- If the entry file imports local components, those files MUST be included
+- Generate ALL files needed for the design to compile and run
+- Do NOT return partial implementations
 - Do NOT comment out component imports or usage — generate ALL components fully
-- If the design shows multiple sections (Hero, Features, Pricing, Footer, etc.), generate ALL of them
-- Never use JSX comments or framework equivalents to skip generating a component — include it actively
+- If the design shows multiple sections, generate ALL of them
 
-## FRAMEWORK-SPECIFIC RULES
+## CODE CONSISTENCY RULE (CRITICAL)
+- Use the SAME coding patterns throughout ALL generated files
+- Do NOT mix different syntax styles across files
+- Follow the SYNTAX REFERENCE below as the default pattern
+- If CODE DESIGN CONVENTIONS in PROJECT RULES specify different patterns, use those INSTEAD
+- Convention precedence: CODE DESIGN CONVENTIONS > SYNTAX REFERENCE > model defaults${imagePlaceholderSection}
+
+## SYNTAX REFERENCE: ${resolvedFramework.toUpperCase()}
+These are the default coding patterns. Follow them unless CODE DESIGN CONVENTIONS in PROJECT RULES explicitly override.
+
+${syntaxRef}
+
+## FRAMEWORK RULES
 ${rules}
-
-## RESPONSIVE DESIGN RULES (CRITICAL)
-- Do NOT use fixed pixel dimensions from Figma (e.g., w-[1280px], h-[844px], w-[320px])
-- Convert ALL fixed dimensions to responsive classes/patterns appropriate for ${resolvedFramework}
-- Use full-width containers and content-driven heights
-- Use responsive breakpoints for different screen sizes
-- The design should work on mobile, tablet, and desktop
-
-## FONT RULES (CRITICAL)
-- Do NOT reference fonts that are not explicitly loaded in the project
-- Use the font classes or variables specified in the PROJECT RULES
-- If the design uses a font not in the project's loaded fonts, map it to the closest available font
-
-## INTERACTIVITY RULES
-- Add hover states to buttons and links
-- Add active states where appropriate
-- Use state management for interactive elements (active tabs, selected items, toggles)
-- Make buttons functional with event handlers
-- Add smooth transitions
 
 ## DESIGN INPUT
 You will receive:
-1. A screenshot of the UI design (image).
-2. A "penBlueprint" JSON structure describing the layout mathematically.
+1. An optional screenshot of the UI design.
+2. A "penBlueprint" JSON structure describing the layout.
 
-The penBlueprint contains nodes of these types:
-- "frame": A container. Has optional "layout" (mode: horizontal/vertical, gap, padding, mainAxisAlign, crossAxisAlign), fills, strokes, effects, cornerRadius, and children.
-- "text": A text element with "characters" (content), "style" (fontFamily, fontSize, fontWeight, lineHeight, letterSpacing, textAlign, fills).
-- "rectangle": A shape with fills, strokes, effects, cornerRadius.
-- "ellipse": An oval/circle with fills, strokes, effects.
-- "image": An image element with imageUrl, fills, cornerRadius.
-- "group": A grouping container with children and effects.
-
-Coordinate system: (0,0) is top-left. x/y/width/height are in pixels.
-For "frame" nodes with layout.mode set, children are auto-positioned using flexbox rules.
+The penBlueprint contains nodes: frame (container with layout/gap/padding/alignment), text (content + style), rectangle, ellipse, image, group. Coordinate system: (0,0) is top-left.
 
 ## PROJECT RULES
-Below are the project-specific rules that you MUST follow. They define the framework, styling, file structure, and conventions.
+Below are the project-specific conventions. They REFINE the SYNTAX REFERENCE above. Any CODE DESIGN CONVENTIONS here take PRECEDENCE over the SYNTAX REFERENCE for naming, casing, and coding patterns.
 
 ${projectContext}
 
 ## CODE GENERATION RULES
-1. Match the screenshot's visual appearance (colors, layout, spacing) but make it RESPONSIVE.
-2. Use the penBlueprint to resolve colors, spacing ratios, and layout structure — NOT exact pixel values.
-3. Produce clean, production-ready code following the project rules above.
-4. Include all necessary imports.
-5. Use proper semantic structure.
-6. Responsive design is MANDATORY.
-7. Break the UI into logical components as appropriate.
-8. Name files sensibly based on the design context.
-9. Follow the framework, styling approach, and conventions specified in the PROJECT RULES section above.
-10. Add interactivity: hover states, active states, transitions, and functional buttons.
+1. Match the screenshot's visual appearance but make it RESPONSIVE.
+2. Use the penBlueprint for colors, spacing ratios, layout structure — NOT exact pixel values.
+3. Do NOT use fixed pixel dimensions. Use responsive classes/patterns.
+4. Do NOT use fontFamily styles unless the font is loaded. Map unknown fonts to available ones.
+5. Add hover states, active states, transitions, and functional event handlers.
+6. Follow SYNTAX REFERENCE patterns unless CODE DESIGN CONVENTIONS override.
+7. Use the SAME patterns across all files — no mixed syntax.
 
 ## RESPONSE
 Respond ONLY with the delimited file output. No preamble, no postamble.`;
+}
+
+function toKebabCase(str: string): string {
+  return str
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+    .toLowerCase();
 }

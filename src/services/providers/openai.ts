@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import type { LLMProvider } from "../llmProvider";
+import type { LLMProvider, Message, GenerateCodeResult } from "../llmProvider";
 import type { GeneratedFile } from "../../schemas/llmResponse";
 import { parseDelimitedResponse } from "../../schemas/llmResponse";
 
@@ -10,84 +10,80 @@ export class OpenAIProvider implements LLMProvider {
     this.client = new OpenAI({ apiKey, baseURL });
   }
 
-  async generateCode(params: {
-    systemPrompt: string;
-    penBlueprintJson: string;
-    screenshotBase64?: string;
-    mimeType?: string;
-    isRetry?: boolean;
-  }): Promise<GeneratedFile[]> {
+  async generateCode(
+    messages: Message[],
+    onToken?: (chunk: string) => void,
+  ): Promise<GenerateCodeResult> {
     const model = process.env.AI_MODEL || "gpt-4o";
     const baseURL = (this.client as any).baseURL || "https://api.openai.com/v1";
     console.log("[OpenAI] Model:", model, "| BaseURL:", baseURL);
 
     const startTime = Date.now();
 
-    const userContent: any[] = [
-      {
-        type: "text",
-        text: `Here is the penBlueprint JSON representing the design structure:\n\n\`\`\`json\n${params.penBlueprintJson}\n\`\`\`\n\nGenerate the code files for this design using the ===FILE: delimiter format specified in your instructions.`,
-      },
-    ];
-
-    if (params.screenshotBase64 && params.mimeType) {
-      userContent.push({
-        type: "image_url",
-        image_url: {
-          url: `data:${params.mimeType};base64,${params.screenshotBase64}`,
-        },
-      });
-    } else {
-      console.log("[OpenAI] No screenshot provided — text-only generation.");
-    }
-
-    const response = await this.client.chat.completions.create({
-      model,
-      max_tokens: params.isRetry ? 16384 : 4096,
-      messages: [
-        {
-          role: "system",
-          content: params.systemPrompt,
-        },
-        {
-          role: "user",
-          content: userContent,
-        },
-      ],
+    const openAIMessages = messages.map((msg) => {
+      if (msg.role === "system") {
+        return { role: "system" as const, content: msg.content };
+      }
+      if (msg.role === "assistant") {
+        return { role: "assistant" as const, content: msg.content };
+      }
+      // user
+      if (typeof msg.content === "string") {
+        return { role: "user" as const, content: msg.content };
+      }
+      return {
+        role: "user" as const,
+        content: msg.content.map((part) => {
+          if (part.type === "text") {
+            return { type: "text" as const, text: part.text };
+          }
+          return {
+            type: "image_url" as const,
+            image_url: { url: part.image_url.url },
+          };
+        }),
+      };
     });
 
-    const elapsed = Date.now() - startTime;
-    console.log("[OpenAI] Response received in", elapsed, "ms");
+    const stream = await this.client.chat.completions.create({
+      model,
+      max_tokens: 32768,
+      messages: openAIMessages as any,
+      stream: true,
+    });
 
-    // ↓ ADD THIS ↓
-    const usage = (response as any).usage;
-    if (usage) {
-      console.log(
-        `[OpenAI] Tokens: ${usage.prompt_tokens} prompt + ${usage.completion_tokens} completion = ${usage.total_tokens} total`,
-      );
+    let text = "";
+    let finishReason: string | undefined;
+
+    for await (const chunk of stream) {
+      const delta = chunk.choices[0]?.delta?.content;
+      const chunkFinishReason = chunk.choices[0]?.finish_reason;
+
+      if (delta) {
+        text += delta;
+        onToken?.(delta);
+      }
+
+      if (chunkFinishReason) {
+        finishReason = chunkFinishReason;
+      }
     }
 
-    const text = response.choices[0]?.message?.content;
+    const elapsed = Date.now() - startTime;
+    console.log("[OpenAI] Stream complete in", elapsed, "ms");
+    console.log("[OpenAI] Response size:", text.length, "chars");
+    console.log("[OpenAI] Finish reason:", finishReason);
+
     if (!text) {
-      console.error(
-        "[OpenAI] Empty content. Full response:",
-        JSON.stringify(
-          {
-            finish_reason: response.choices[0]?.finish_reason,
-            content: response.choices[0]?.message?.content,
-            tool_calls: response.choices[0]?.message?.tool_calls,
-            role: response.choices[0]?.message?.role,
-          },
-          null,
-          2,
-        ),
-      );
+      console.error("[OpenAI] Empty response stream");
       throw new Error("Empty response from OpenAI");
     }
 
-    console.log("[OpenAI] Response size:", text.length, "chars");
-
-    return this.parseResponse(text);
+    return {
+      files: this.parseResponse(text),
+      rawOutput: text,
+      finishReason: finishReason ?? undefined,
+    };
   }
 
   private parseResponse(text: string): GeneratedFile[] {

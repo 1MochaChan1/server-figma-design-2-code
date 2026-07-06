@@ -1,328 +1,93 @@
-export const FRAMEWORK_EXAMPLES: Record<string, string> = {
-  react: `===FILE: src/App.tsx===
-import ComponentA from './components/ComponentA';
-import ComponentB from './components/ComponentB';
+export const SYNTAX_REFERENCES: Record<string, string> = {
+  react: `- Components: export default function Name() { return (<div>...</div>); }
+- State: const [x, setX] = useState(0)
+- Derived: const y = useMemo(() => x * 2, [x])
+- Events: onClick={handler}, onChange={handler}, onSubmit={handler}
+- Props: function Name({ prop1, prop2 }: Props)
+- Templates: {condition && <div />}, {items.map(i => <Item key={i.id} />)}
+- Casing: PascalCase components, camelCase variables/functions`,
 
-export default function App() {
-  return (
-    <div>
-      <ComponentA />
-      <ComponentB />
-    </div>
-  );
-}
+  vue: `- Components: <template>...</template> + <script setup lang="ts">...</script>
+- State: const x = ref(0), const obj = reactive({})
+- Derived: const y = computed(() => x.value * 2)
+- Events: @click="handler", @change="handler", @submit.prevent="handler"
+- Props: const props = defineProps<{ prop1: string }>()
+- Templates: v-if="condition", v-for="item in items" :key="item.id"
+- Casing: PascalCase components, kebab-case in templates`,
 
-===FILE: src/components/ComponentA.tsx===
-export default function ComponentA() {
-  return <section className="bg-blue-500 p-4">Content A</section>;
-}
+  svelte: `- Components: .svelte files with <script lang="ts"> + markup
+- State: let x = $state(0) — NOT $: x = value (Svelte 4 syntax)
+- Derived: let y = $derived(x * 2) — NOT $: y = x * 2
+- Events: onclick={handler} — NOT on:click (deprecated in Svelte 5)
+- Props: let { prop1, prop2 }: Props = $props() — NOT export let
+- Templates: {#if condition}...{/if}, {#each items as item}...{/each}
+- Links: <button> for actions, <a href="/path"> for navigation — NOT href="#"
+- Casing: PascalCase components, camelCase variables`,
 
-===FILE: src/components/ComponentB.tsx===
-export default function ComponentB() {
-  return <div className="mt-4">Content B</div>;
-}
+  angular: `- Components: @Component({ standalone: true, selector: 'app-x', template: '...' })
+- State: signals with value = signal(0) or class properties
+- Derived: computed(() => x() * 2)
+- Events: (click)="handler()", (change)="handler()", (submit)="handler()"
+- Props: @Input() propName: string
+- Templates: *ngIf="condition", *ngFor="let item of items; trackBy: trackFn"
+- Casing: PascalCase components, kebab-case selectors, camelCase methods`,
 
-===END===`,
+  flutter: `- Components: StatelessWidget/StatefulWidget with build(BuildContext) method
+- State: StatefulWidget + setState(() { x = newValue; })
+- Derived: Computed in build() method from state
+- Events: onTap: () { }, onChanged: (value) { }
+- Props: Constructor parameters: const MyWidget({super.key, required this.prop})
+- Templates: Column(children: [...]), Row(children: [...])
+- Casing: PascalCase widgets/classes, camelCase variables/methods`,
 
-  vue: `===FILE: src/App.vue===
-<template>
-  <div>
-    <ComponentA />
-    <ComponentB />
-  </div>
-</template>
+  swiftui: `- Components: struct Name: View { var body: some View { ... } }
+- State: @State var x = 0, @Binding var prop: Type
+- Derived: Computed properties: var y: Int { x * 2 }
+- Events: .onTapGesture { }, .onChange(of: x) { newValue in }
+- Props: Struct properties passed via initializer: Name(prop: value)
+- Templates: VStack { ... }, HStack { ... }, List { ... }
+- Casing: PascalCase types, camelCase properties`,
 
-<script setup lang="ts">
-import ComponentA from './components/ComponentA.vue';
-import ComponentB from './components/ComponentB.vue';
-</script>
+  compose: `- Components: @Composable fun Name() { ... }
+- State: var x by remember { mutableStateOf(0) }
+- Derived: val y = remember(x) { x * 2 }
+- Events: Modifier.clickable { }, Modifier.onTextChanged { }
+- Props: Function parameters: @Composable fun Name(prop: String)
+- Templates: Column { ... }, Row { ... }, LazyColumn { ... }
+- Casing: PascalCase composables, camelCase variables`,
 
-===FILE: src/components/ComponentA.vue===
-<template>
-  <section class="bg-blue-500 p-4">Content A</section>
-</template>
-
-<script setup lang="ts">
-</script>
-
-===FILE: src/components/ComponentB.vue===
-<template>
-  <div class="mt-4">Content B</div>
-</template>
-
-<script setup lang="ts">
-</script>
-
-===END===`,
-
-  svelte: `===FILE: src/App.svelte===
-<script lang="ts">
-  import ComponentA from './components/ComponentA.svelte';
-  import ComponentB from './components/ComponentB.svelte';
-</script>
-
-<div>
-  <ComponentA />
-  <ComponentB />
-</div>
-
-===FILE: src/components/ComponentA.svelte===
-<section class="bg-blue-500 p-4">Content A</section>
-
-===FILE: src/components/ComponentB.svelte===
-<div class="mt-4">Content B</div>
-
-===END===`,
-
-  angular: `===FILE: src/app/app.component.ts===
-import { Component } from '@angular/core';
-import { ComponentAComponent } from './components/component-a.component';
-import { ComponentBComponent } from './components/component-b.component';
-
-@Component({
-  selector: 'app-root',
-  standalone: true,
-  imports: [ComponentAComponent, ComponentBComponent],
-  template: \`
-    <div>
-      <app-component-a />
-      <app-component-b />
-    </div>
-  \`
-})
-export class AppComponent {}
-
-===FILE: src/app/components/component-a.component.ts===
-import { Component } from '@angular/core';
-
-@Component({
-  selector: 'app-component-a',
-  standalone: true,
-  template: '<section class="bg-blue-500 p-4">Content A</section>'
-})
-export class ComponentAComponent {}
-
-===FILE: src/app/components/component-b.component.ts===
-import { Component } from '@angular/core';
-
-@Component({
-  selector: 'app-component-b',
-  standalone: true,
-  template: '<div class="mt-4">Content B</div>'
-})
-export class ComponentBComponent {}
-
-===END===`,
-
-  flutter: `===FILE: lib/main.dart===
-import 'package:flutter/material.dart';
-import 'components/component_a.dart';
-import 'components/component_b.dart';
-
-void main() => runApp(const MyApp());
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      home: Scaffold(
-        body: Column(
-          children: const [ComponentA(), ComponentB()],
-        ),
-      ),
-    );
-  }
-}
-
-===FILE: lib/components/component_a.dart===
-import 'package:flutter/material.dart';
-
-class ComponentA extends StatelessWidget {
-  const ComponentA({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      color: Colors.blue,
-      child: const Text('Content A'),
-    );
-  }
-}
-
-===FILE: lib/components/component_b.dart===
-import 'package:flutter/material.dart';
-
-class ComponentB extends StatelessWidget {
-  const ComponentB({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: const Text('Content B'),
-    );
-  }
-}
-
-===END===`,
-
-  swiftui: `===FILE: App.swift===
-import SwiftUI
-
-@main
-struct MyApp: App {
-  var body: some Scene {
-    WindowGroup {
-      ContentView()
-    }
-  }
-}
-
-struct ContentView: View {
-  var body: some View {
-    VStack {
-      ComponentA()
-      ComponentB()
-    }
-  }
-}
-
-===FILE: ComponentA.swift===
-import SwiftUI
-
-struct ComponentA: View {
-  var body: some View {
-    Text("Content A")
-      .padding()
-      .background(Color.blue)
-  }
-}
-
-===FILE: ComponentB.swift===
-import SwiftUI
-
-struct ComponentB: View {
-  var body: some View {
-    Text("Content B")
-      .padding(.top, 16)
-  }
-}
-
-===END===`,
-
-  compose: `===FILE: MainActivity.kt===
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-
-class MainActivity : ComponentActivity() {
-  override fun onCreate(savedInstanceState: Bundle?) {
-    super.onCreate(savedInstanceState)
-    setContent {
-      Column(modifier = Modifier) {
-        ComponentA()
-        ComponentB()
-      }
-    }
-  }
-}
-
-===FILE: ComponentA.kt===
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-
-@Composable
-fun ComponentA() {
-  Text("Content A", modifier = Modifier.padding(16.dp).background(Color.Blue))
-}
-
-===FILE: ComponentB.kt===
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-
-@Composable
-fun ComponentB() {
-  Text("Content B", modifier = Modifier.padding(top = 16.dp))
-}
-
-===END===`,
-
-  generic: `===FILE: src/App.ext===
-// Entry component that imports and renders child components
-// Follow project conventions for framework and styling
-
-===FILE: src/components/ComponentA.ext===
-// Component A implementation
-// Follow project conventions for framework and styling
-
-===FILE: src/components/ComponentB.ext===
-// Component B implementation
-// Follow project conventions for framework and styling
-
-===END===`,
+  generic: `- Follow the PROJECT RULES and CODE DESIGN CONVENTIONS for all syntax patterns
+- Use the file extensions and patterns specified in PROJECT RULES
+- Follow the naming conventions specified in PROJECT RULES
+- Use the state management and event patterns specified in PROJECT RULES`,
 };
 
 export const FRAMEWORK_RULES: Record<string, string> = {
-  react: `- Use React functional components with TypeScript
-- Use Tailwind utility classes for styling (or framework specified in PROJECT RULES)
-- Use useState/useContext for state management
-- Use onClick, onChange for event handlers
-- Use hover: prefix for hover states in Tailwind`,
+  react: `- Use React 19 function components with TypeScript
+- Style with the approach specified in PROJECT RULES (default: Tailwind classes)
+- Use hooks for state and side effects`,
 
   vue: `- Use Vue 3 Composition API with <script setup lang="ts">
-- Use Tailwind utility classes for styling (or framework specified in PROJECT RULES)
-- Use ref()/reactive() for state management
-- Use @click, @change for event handlers
-- Use hover: prefix for hover states in Tailwind`,
+- Style with the approach specified in PROJECT RULES (default: Tailwind classes)`,
 
-  svelte: `- Use Svelte 5 with runes ($state, $derived) or Svelte 4 syntax
-- Use Tailwind utility classes for styling (or framework specified in PROJECT RULES)
-- Use $state() for reactive state
-- Use on:click, on:change for event handlers
-- Use hover: prefix for hover states in Tailwind`,
+  svelte: `- Use Svelte 5 with runes ($state, $derived, $effect)
+- Style with the approach specified in PROJECT RULES (default: Tailwind classes)
+- Do NOT use Svelte 4 syntax (on:click, export let, $:)`,
 
-  angular: `- Use Angular standalone components with TypeScript
-- Use the styling approach specified in PROJECT RULES
-- Use signals or standalone component state
-- Use (click), (change) for event handlers
-- Use :hover pseudo-class for hover states`,
+  angular: `- Use Angular 17+ standalone components with TypeScript
+- Style with the approach specified in PROJECT RULES`,
 
-  flutter: `- Use Flutter widgets with Dart
-- Use the styling approach specified in PROJECT RULES
-- Use StatefulWidget/StatelessWidget patterns
-- Use GestureDetector or InkWell for tap handling
-- Use MediaQuery or LayoutBuilder for responsive layouts`,
+  flutter: `- Use Flutter 3+ with Dart
+- Style with the approach specified in PROJECT RULES
+- Use Material 3 components where appropriate`,
 
-  swiftui: `- Use SwiftUI views with Swift
-- Use the styling approach specified in PROJECT RULES
-- Use @State, @Binding for state management
-- Use .onTapGesture for tap handling
-- Use @Environment for responsive layouts`,
+  swiftui: `- Use SwiftUI for iOS 17+
+- Style with the approach specified in PROJECT RULES`,
 
   compose: `- Use Jetpack Compose with Kotlin
-- Use the styling approach specified in PROJECT RULES
-- Use remember { mutableStateOf() } for state
-- Use .clickable { } for tap handling
-- Use BoxWithConstraints for responsive layouts`,
+- Use Material 3 components where appropriate`,
 
-  generic: `- Follow the PROJECT RULES section for all framework-specific conventions
-- Use the file extensions and patterns specified in PROJECT RULES
-- Use the state management approach specified in PROJECT RULES
-- Use the event handling patterns specified in PROJECT RULES`,
+  generic: `- Follow the PROJECT RULES section for all framework-specific conventions`,
 };
 
 export function detectFramework(projectContext: string): string {
@@ -336,5 +101,5 @@ export function detectFramework(projectContext: string): string {
   if (lower.includes('swiftui') || lower.includes('swift')) return 'swiftui';
   if (lower.includes('compose') || lower.includes('kotlin')) return 'compose';
 
-  return 'react'; // default fallback
+  return 'react';
 }

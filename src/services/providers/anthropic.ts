@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { LLMProvider } from "../llmProvider";
+import type { LLMProvider, Message, GenerateCodeResult } from "../llmProvider";
 import type { GeneratedFile } from "../../schemas/llmResponse";
 import { parseDelimitedResponse } from "../../schemas/llmResponse";
 
@@ -10,70 +10,105 @@ export class AnthropicProvider implements LLMProvider {
     this.client = new Anthropic({ apiKey, baseURL });
   }
 
-  async generateCode(params: {
-    systemPrompt: string;
-    penBlueprintJson: string;
-    screenshotBase64?: string;
-    mimeType?: string;
-    isRetry?: boolean;
-  }): Promise<GeneratedFile[]> {
+  async generateCode(
+    messages: Message[],
+    onToken?: (chunk: string) => void,
+  ): Promise<GenerateCodeResult> {
     const model = process.env.AI_MODEL || "claude-3-5-sonnet-20240620";
     const baseURL = (this.client as any).baseURL || "https://api.anthropic.com";
     console.log("[Anthropic] Model:", model, "| BaseURL:", baseURL);
 
     const startTime = Date.now();
 
-    const userContent: any[] = [
-      {
-        type: "text",
-        text: `Here is the penBlueprint JSON representing the design structure:\n\n\`\`\`json\n${params.penBlueprintJson}\n\`\`\`\n\nGenerate the code files for this design using the ===FILE: delimiter format specified in your instructions.`,
-      },
-    ];
+    // Extract system message(s) into Anthropic's top-level `system` param
+    const systemParts: string[] = [];
+    const nonSystemMessages: Message[] = [];
 
-    if (params.screenshotBase64 && params.mimeType) {
-      userContent.unshift({
-        type: "image",
-        source: {
-          type: "base64",
-          media_type: params.mimeType as "image/png" | "image/jpeg",
-          data: params.screenshotBase64,
-        },
-      });
-    } else {
-      console.log("[Anthropic] No screenshot provided — text-only generation.");
+    for (const msg of messages) {
+      if (msg.role === "system") {
+        systemParts.push(msg.content);
+      } else {
+        nonSystemMessages.push(msg);
+      }
     }
 
-    const response = await this.client.messages.create({
-      model,
-      max_tokens: params.isRetry ? 16384 : 8192,
-      system: params.systemPrompt,
-      messages: [
-        {
-          role: "user",
-          content: userContent,
-        },
-      ],
+    const system = systemParts.join("\n\n");
+
+    const anthropicMessages = nonSystemMessages.map((msg) => {
+      if (msg.role === "assistant") {
+        return {
+          role: "assistant" as const,
+          content: msg.content,
+        };
+      }
+
+      // user
+      if (typeof msg.content === "string") {
+        return {
+          role: "user" as const,
+          content: msg.content,
+        };
+      }
+
+      return {
+        role: "user" as const,
+        content: msg.content.map((part) => {
+          if (part.type === "text") {
+            return { type: "text" as const, text: part.text };
+          }
+
+          const parsed = parseDataUrl(part.image_url.url);
+          return {
+            type: "image" as const,
+            source: {
+              type: "base64" as const,
+              media_type: parsed.mediaType as "image/png" | "image/jpeg",
+              data: parsed.data,
+            },
+          };
+        }),
+      };
     });
 
-    const elapsed = Date.now() - startTime;
-    console.log("[Anthropic] Response received in", elapsed, "ms");
+    const stream = await this.client.messages.create({
+      model,
+      max_tokens: 32768,
+      system,
+      messages: anthropicMessages as any,
+      stream: true,
+    });
 
-    // ↓ ADD THIS ↓
-    const usage = (response as any).usage;
-    if (usage) {
-      console.log(
-        `[Anthropic] Tokens: ${usage.input_tokens} in + ${usage.output_tokens} out = ${usage.input_tokens + usage.output_tokens} total`,
-      );
+    let text = "";
+    let finishReason: string | undefined;
+
+    for await (const event of stream) {
+      if (event.type === "content_block_delta") {
+        const delta = (event.delta as any).text;
+        if (delta) {
+          text += delta;
+          onToken?.(delta);
+        }
+      } else if (event.type === "message_delta") {
+        const stopReason = (event.delta as any).stop_reason;
+        if (stopReason) {
+          finishReason = stopReason;
+        }
+      } else if ((event as any).stop_reason) {
+        // Fallback for some SDK versions
+        finishReason = (event as any).stop_reason;
+      }
     }
 
-    const text = response.content
-      .filter((block) => block.type === "text")
-      .map((block) => (block.type === "text" ? block.text : ""))
-      .join("\n");
-
+    const elapsed = Date.now() - startTime;
+    console.log("[Anthropic] Stream complete in", elapsed, "ms");
     console.log("[Anthropic] Response size:", text.length, "chars");
+    console.log("[Anthropic] Stop reason:", finishReason);
 
-    return this.parseResponse(text);
+    return {
+      files: this.parseResponse(text),
+      rawOutput: text,
+      finishReason: finishReason ?? undefined,
+    };
   }
 
   private parseResponse(text: string): GeneratedFile[] {
@@ -94,4 +129,12 @@ export class AnthropicProvider implements LLMProvider {
     );
     return files;
   }
+}
+
+function parseDataUrl(dataUrl: string): { mediaType: string; data: string } {
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) {
+    throw new Error("Invalid data URL format for image");
+  }
+  return { mediaType: match[1], data: match[2] };
 }
