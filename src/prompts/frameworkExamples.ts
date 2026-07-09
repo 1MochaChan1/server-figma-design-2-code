@@ -63,15 +63,15 @@ export const SYNTAX_REFERENCES: Record<string, string> = {
 };
 
 export const FRAMEWORK_RULES: Record<string, string> = {
-  react: `- Use React 19 function components with TypeScript
-- Style with the approach specified in PROJECT RULES (default: Tailwind classes)
+  react: `- Use React 19 function components
+- Style with the approach specified in PROJECT RULES
 - Use hooks for state and side effects`,
 
-  vue: `- Use Vue 3 Composition API with <script setup lang="ts">
-- Style with the approach specified in PROJECT RULES (default: Tailwind classes)`,
+  vue: `- Use Vue 3 Composition API
+- Style with the approach specified in PROJECT RULES`,
 
   svelte: `- Use Svelte 5 with runes ($state, $derived, $effect)
-- Style with the approach specified in PROJECT RULES (default: Tailwind classes)
+- Style with the approach specified in PROJECT RULES
 - Do NOT use Svelte 4 syntax (on:click, export let, $:)`,
 
   angular: `- Use Angular 17+ standalone components with TypeScript

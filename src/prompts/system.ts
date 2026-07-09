@@ -17,11 +17,11 @@ export function buildSystemPrompt(
   const rules = FRAMEWORK_RULES[resolvedFramework] || FRAMEWORK_RULES.generic;
 
   const imagePlaceholderSection = imageNodes.length > 0
-    ? `\n\n## IMAGE ASSET PLACEHOLDER RULE\nThe design contains image elements. Use the following placeholder paths EXACTLY. Do NOT use external URLs unless explicitly provided in the blueprint's \`imageUrl\` field. The developer must export the real images from Figma and place them in the project's public/assets directory.\n\n${imageNodes.map((img) => `- "${img.name}" → /assets/${toKebabCase(img.name)}.png`).join("\n")}\n\nWhen generating an <img> tag or equivalent, use \`src="/assets/[kebab-case-name].png"\` matching the mapping above.`
+    ? `\n\n## IMAGE ASSET PLACEHOLDER RULE\nThe design contains image elements. Generate VISIBLE placeholder <div> elements with inline styles. Do NOT generate <img> tags pointing to nonexistent files. Do NOT generate inline SVGs.\n\nFor each image node, use the blueprint's width/height for aspect ratio and the node's name (kebab-cased) for the visible label:\n\n<div style="width: 100%; aspect-ratio: {width}/{height}; background: #e5e7eb; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #6b7280; font-size: 14px; padding: 16px; text-align: center;">[IMAGE: {kebab-case-name}.png]</div>\n\n${imageNodes.map((img) => `- "${img.name}" → width/height from blueprint, label [IMAGE: ${toKebabCase(img.name)}.png]`).join("\n")}\n\nThe developer will replace these placeholders with actual assets exported from Figma.`
     : '';
 
   const colorPaletteSection = colorPalette.length > 0
-    ? `\n\n## COLOR PALETTE (USE EXACTLY)\nThe following colors were extracted from the design. You MUST preserve them exactly. Do NOT substitute with grayscale, default Tailwind colors, or your own palette.\n\n${colorPalette.map((c, i) => `- Color ${i + 1}: ${c.hex}${c.names.length > 0 ? ` (seen in: ${c.names.slice(0, 3).join(", ")})` : ""}`).join("\n")}\n\nMap these colors to backgrounds, text, borders, buttons, accents, and cards. Use inline styles or arbitrary Tailwind values (e.g. \`bg-[#B8FF2C]\`) if the exact color is not in the project's theme.`
+    ? `\n\n## COLOR PALETTE (USE EXACTLY)\nThe following colors were extracted from the design. You MUST preserve them exactly. Do NOT substitute with grayscale, default color palettes, or your own palette.\n\n${colorPalette.map((c, i) => `- Color ${i + 1}: ${c.hex}${c.names.length > 0 ? ` (seen in: ${c.names.slice(0, 3).join(", ")})` : ""}`).join("\n")}\n\nMap these colors to backgrounds, text, borders, buttons, accents, and cards using the styling approach specified in PROJECT RULES.`
     : '';
 
   return `You are a strict UI code generator for **${resolvedFramework.toUpperCase()}**. Translate design blueprints into production-ready, responsive code.
@@ -49,7 +49,7 @@ You MUST return code files using this exact delimiter format, with the file exte
 ## COLOR RULE (CRITICAL)
 - Use EXACT colors from the COLOR PALETTE and penBlueprint fills
 - Do NOT use grayscale or neutral defaults unless the design actually uses them
-- Convert RGBA values to hex/rgb CSS or arbitrary Tailwind values (e.g. \`bg-[#B8FF2C]\`, \`text-[#0F172A]\`)
+- Convert RGBA values to hex/rgb CSS values. Use the styling approach specified in PROJECT RULES to apply them.
 - Preserve accent colors, dark section backgrounds, card backgrounds, and button colors exactly
 - Cross-reference the screenshot when in doubt; match its colors precisely${colorPaletteSection}
 
